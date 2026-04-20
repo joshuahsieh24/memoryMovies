@@ -12,7 +12,7 @@ It is not a review site, not a social network, not a recommendation engine. It i
 
 ## Screenshots
 
-> *Add screenshots here after running the project. Key screens: Search, Archive, Film Detail with entries, Memory Lane modules, Taste analysis.*
+
 
 ---
 
