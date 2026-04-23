@@ -8,13 +8,6 @@ Still is built around a simple idea: films don't just get watched and rated. The
 
 It is not a review site, not a social network, not a recommendation engine. It is a film journal with a real ML layer for understanding your taste.
 
----
-
-## Screenshots
-
-
-
----
 
 ## What makes this project different
 
