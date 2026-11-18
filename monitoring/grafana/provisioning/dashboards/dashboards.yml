@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: still
+    orgId: 1
+    folder: Still
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
