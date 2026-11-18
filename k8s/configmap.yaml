@@ -1,0 +1,18 @@
+# Non-secret settings. Secrets (database password, TMDb key) live in the
+# `still-secrets` Secret, which is created by hand and never committed:
+#
+#   kubectl -n still create secret generic still-secrets \
+#     --from-literal=POSTGRES_PASSWORD='<choose one>' \
+#     --from-literal=TMDB_API_KEY='<your key, or empty>'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: still-config
+data:
+  ENVIRONMENT: production
+  POSTGRES_USER: still
+  POSTGRES_DB: still
+  TMDB_BASE_URL: https://api.themoviedb.org/3
+  TMDB_IMAGE_BASE_URL: https://image.tmdb.org/t/p
+  # Origin the browser loads the frontend from (the frontend load balancer).
+  CORS_ORIGINS: http://localhost:3000

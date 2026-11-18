@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars and adjust. terraform.tfvars is git-ignored.
+
+project     = "still"
+environment = "dev"
+region      = "us-west-2"
+
+# Restrict the public Kubernetes API endpoint to your own address.
+cluster_public_access_cidrs = ["203.0.113.10/32"]
+
+node_instance_types = ["t3.large"]
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 4
