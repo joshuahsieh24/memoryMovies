@@ -1,7 +1,8 @@
 import uuid
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text
 from ..models.film import Film
+from ..models.film_embedding import FilmEmbedding
 from ..models.diary_entry import DiaryEntry
 from ..models.user_film import UserFilm
 from ..schemas.film import FilmCreate
@@ -72,3 +73,49 @@ class FilmRepository:
             select(func.count(DiaryEntry.id))
             .where(DiaryEntry.film_id == film_id, DiaryEntry.user_id == user_id)
         ).scalar_one()
+
+    # -- Semantic index -------------------------------------------------------
+
+    def semantic_search(
+        self,
+        query_vector: list[float],
+        user_id: Optional[uuid.UUID],
+        limit: int = 20,
+        ef_search: int = 100,
+    ) -> list[tuple[Film, float, bool]]:
+        """
+        Nearest films to `query_vector` by cosine distance, ranked in Postgres.
+
+        The inner query is the shape pgvector's HNSW index serves
+        (ORDER BY embedding <=> $1 LIMIT k); it is materialised first so the
+        joins to films / user_films only ever touch those k rows.
+        Returns (film, similarity, is_saved_by_user) tuples, best first.
+        """
+        # HNSW returns at most ef_search candidates; keep it above the limit.
+        self.db.execute(text(f"SET LOCAL hnsw.ef_search = {max(int(ef_search), int(limit))}"))
+
+        distance = FilmEmbedding.embedding.cosine_distance(query_vector)
+        nearest = (
+            select(FilmEmbedding.film_id, distance.label("distance"))
+            .order_by(distance)
+            .limit(limit)
+            .cte("nearest")
+            .prefix_with("MATERIALIZED")
+        )
+        saved = (UserFilm.film_id.isnot(None)).label("is_saved")
+        stmt = (
+            select(Film, nearest.c.distance, saved)
+            .join(nearest, nearest.c.film_id == Film.id)
+            .outerjoin(
+                UserFilm,
+                (UserFilm.film_id == Film.id) & (UserFilm.user_id == user_id),
+            )
+            .order_by(nearest.c.distance)
+        )
+        return [
+            (film, 1.0 - float(dist), bool(is_saved))
+            for film, dist, is_saved in self.db.execute(stmt).all()
+        ]
+
+    def count_indexed(self) -> int:
+        return self.db.execute(select(func.count(FilmEmbedding.film_id))).scalar_one()

@@ -28,6 +28,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const searchMovies = (q: string, page = 1): Promise<FilmSearchResult[]> =>
   request(`/search/movies?q=${encodeURIComponent(q)}&page=${page}`);
 
+// Semantic search over the local film index (no TMDb call)
+export const searchSemantic = (q: string, limit = 20): Promise<FilmSearchResult[]> =>
+  request(`/search/semantic?q=${encodeURIComponent(q)}&limit=${limit}`);
+
 // Films
 export const saveFilm = (tmdb_id: number): Promise<Film> =>
   request("/films/", { method: "POST", body: JSON.stringify({ tmdb_id }) });

@@ -1,9 +1,12 @@
+import time
 import uuid
 import httpx
 from sqlalchemy.orm import Session
 from ..repositories.film import FilmRepository
-from ..schemas.film import FilmCreate, FilmRead, FilmSearchResult
+from ..schemas.film import FilmCreate, FilmRead, FilmSearchResult, SemanticSearchResult, SemanticIndexStats
 from ..config import get_settings
+from ..ml.embeddings import MODEL_NAME, embed_single
+from ..metrics import SEARCH_STAGE_SECONDS
 from typing import Optional
 
 settings = get_settings()
@@ -60,6 +63,51 @@ class FilmService:
                 saved_film_id=saved_film.id if saved_film else None,
             ))
         return results
+
+    def search_semantic(
+        self, query: str, limit: int = 20, user_id: Optional[uuid.UUID] = None
+    ) -> list[SemanticSearchResult]:
+        """
+        Semantic search over the local film index: embed the query with the
+        same MiniLM model used for the films, then rank by cosine distance in
+        pgvector. No TMDb call, so it works without an API key.
+        """
+        t0 = time.perf_counter()
+        vector = embed_single(query)
+        t1 = time.perf_counter()
+        rows = self.repo.semantic_search(vector, user_id, limit=limit)
+        t2 = time.perf_counter()
+        SEARCH_STAGE_SECONDS.labels(stage="embed").observe(t1 - t0)
+        SEARCH_STAGE_SECONDS.labels(stage="db").observe(t2 - t1)
+
+        return [
+            SemanticSearchResult(
+                tmdb_id=film.tmdb_id,
+                title=film.title,
+                original_title=film.original_title,
+                overview=film.overview,
+                poster_path=film.poster_path,
+                poster_url=poster_url(film.poster_path),
+                release_date=film.release_date,
+                release_year=(film.release_date or "")[:4] or None,
+                director=film.director,
+                genres=film.genres,
+                language=film.language,
+                runtime=film.runtime,
+                is_saved=is_saved,
+                saved_film_id=film.id,
+                score=round(score, 4),
+            )
+            for film, score, is_saved in rows
+        ]
+
+    def semantic_index_stats(self) -> SemanticIndexStats:
+        return SemanticIndexStats(
+            films_indexed=self.repo.count_indexed(),
+            model=MODEL_NAME,
+            dimensions=384,
+            index="hnsw (vector_cosine_ops)",
+        )
 
     async def fetch_and_save(self, tmdb_id: int, user_id: Optional[uuid.UUID] = None) -> FilmRead:
         demo_user = user_id or uuid.UUID("00000000-0000-0000-0000-000000000001")

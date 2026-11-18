@@ -6,10 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton, PosterSkeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { searchMovies, saveFilm } from "@/lib/api";
+import { searchMovies, searchSemantic, saveFilm } from "@/lib/api";
 import { formatYear, cn } from "@/lib/utils";
 import type { FilmSearchResult } from "@/types";
 import { Search, Plus, Check } from "lucide-react";
+
+// "title" asks TMDb by name; "description" ranks the local index by meaning.
+type SearchMode = "title" | "description";
 
 interface FilmSearchProps {
   onSaved?: (film: FilmSearchResult) => void;
@@ -17,14 +20,14 @@ interface FilmSearchProps {
 
 export function FilmSearch({ onSaved }: FilmSearchProps) {
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<SearchMode>("title");
   const [results, setResults] = useState<FilmSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<Set<number>>(new Set());
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const handleSearch = useCallback((value: string) => {
-    setQuery(value);
+  const runSearch = useCallback((value: string, searchMode: SearchMode) => {
     clearTimeout(debounceRef.current);
     if (!value.trim()) {
       setResults([]);
@@ -33,7 +36,10 @@ export function FilmSearch({ onSaved }: FilmSearchProps) {
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const data = await searchMovies(value.trim());
+        const data =
+          searchMode === "description"
+            ? await searchSemantic(value.trim())
+            : await searchMovies(value.trim());
         setResults(data);
       } catch {
         setResults([]);
@@ -42,6 +48,18 @@ export function FilmSearch({ onSaved }: FilmSearchProps) {
       }
     }, 380);
   }, []);
+
+  const handleSearch = (value: string) => {
+    setQuery(value);
+    runSearch(value, mode);
+  };
+
+  const handleMode = (next: SearchMode) => {
+    if (next === mode) return;
+    setMode(next);
+    setResults([]);
+    runSearch(query, next);
+  };
 
   const handleSave = async (film: FilmSearchResult) => {
     if (saving === film.tmdb_id || saved.has(film.tmdb_id) || film.is_saved) return;
@@ -67,10 +85,27 @@ export function FilmSearch({ onSaved }: FilmSearchProps) {
         <Input
           value={query}
           onChange={(e) => handleSearch(e.target.value)}
-          placeholder="Search for a film…"
+          placeholder={mode === "description" ? "Describe a film…" : "Search for a film…"}
           className="pl-9 h-11 text-base"
           autoFocus
         />
+      </div>
+
+      <div className="flex items-center gap-1 text-xs" role="group" aria-label="Search mode">
+        {(["title", "description"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => handleMode(m)}
+            aria-pressed={mode === m}
+            className={cn(
+              "px-2.5 py-1 rounded-full transition-colors",
+              mode === m ? "bg-ink text-paper" : "text-muted hover:text-ink"
+            )}
+          >
+            {m === "title" ? "By title" : "By description"}
+          </button>
+        ))}
       </div>
 
       {loading && (

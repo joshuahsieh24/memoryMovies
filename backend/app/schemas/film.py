@@ -46,3 +46,16 @@ class FilmSearchResult(BaseModel):
     runtime: Optional[int] = None
     is_saved: bool = False
     saved_film_id: Optional[uuid.UUID] = None
+
+
+class SemanticSearchResult(FilmSearchResult):
+    """A film from the local index, ranked by cosine similarity to the query."""
+
+    score: float
+
+
+class SemanticIndexStats(BaseModel):
+    films_indexed: int
+    model: str
+    dimensions: int
+    index: str
